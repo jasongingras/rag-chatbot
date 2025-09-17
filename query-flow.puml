@@ -1,0 +1,96 @@
+@startuml RAG Chatbot Query Flow
+
+!theme plain
+
+participant "🖥️ User" as User
+participant "📝 Frontend\n(script.js)" as Frontend
+participant "🚀 FastAPI\n(app.py)" as API
+participant "🧠 RAG System\n(rag_system.py)" as RAG
+participant "📚 Session Manager\n(session_manager.py)" as Session
+participant "🤖 AI Generator\n(ai_generator.py)" as AI
+participant "☁️ Claude API\n(Anthropic)" as Claude
+participant "🔍 Search Tools\n(search_tools.py)" as Search
+participant "📊 Vector Store\n(vector_store.py)" as Vector
+participant "🗄️ ChromaDB" as DB
+
+User -> Frontend: Types query & hits Enter
+activate Frontend
+
+Frontend -> Frontend: Disable input, show loading
+Frontend -> API: POST /api/query\n{query, session_id}
+activate API
+
+API -> RAG: query(query, session_id)
+activate RAG
+
+RAG -> Session: get_conversation_history(session_id)
+activate Session
+Session --> RAG: conversation history
+deactivate Session
+
+RAG -> AI: generate_response(query, history, tools)
+activate AI
+
+AI -> AI: Build system prompt\n+ conversation history
+AI -> Claude: messages.create()\n+ search tools
+activate Claude
+
+note over Claude
+Claude decides autonomously:
+- Need to search course content?
+- Or respond directly?
+end note
+
+alt Claude decides to search
+    Claude -> Search: search_course_content(query)
+    activate Search
+
+    Search -> Vector: search(query, filters)
+    activate Vector
+
+    Vector -> DB: query(embeddings, metadata)
+    activate DB
+    DB --> Vector: semantic matches
+    deactivate DB
+
+    Vector --> Search: SearchResults
+    deactivate Vector
+
+    Search -> Search: Format results with metadata
+    Search --> Claude: Formatted search results
+    deactivate Search
+
+    Claude -> Claude: Generate answer using\nretrieved context
+end
+
+Claude --> AI: Final response
+deactivate Claude
+
+AI --> RAG: Generated answer
+deactivate AI
+
+RAG -> Search: get_last_sources()
+activate Search
+Search --> RAG: sources list
+deactivate Search
+
+RAG -> Session: add_exchange(session_id, query, response)
+activate Session
+Session --> RAG: ✓ saved
+deactivate Session
+
+RAG --> API: (answer, sources)
+deactivate RAG
+
+API --> Frontend: JSON Response\n{answer, sources, session_id}
+deactivate API
+
+Frontend -> Frontend: Update session ID
+Frontend -> Frontend: Remove loading message
+Frontend -> Frontend: Display answer + sources
+Frontend -> Frontend: Re-enable input
+Frontend --> User: Shows response
+
+deactivate Frontend
+
+@enduml
